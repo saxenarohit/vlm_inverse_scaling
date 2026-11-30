@@ -192,6 +192,10 @@ def setup_mme():
         print(f"MME setup complete: {out_dir}")
         return
 
+    import glob
+    import shutil
+    import pyarrow.parquet as pq  # installed with `datasets`; import before the ~0.9 GB download
+
     os.makedirs(out_dir, exist_ok=True)
     print("  Downloading MME benchmark...")
     try:
@@ -207,6 +211,34 @@ def setup_mme():
         print(f"  Manual setup:")
         print(f"    1. Download from https://huggingface.co/datasets/lmms-lab/MME")
         print(f"    2. Extract to {out_dir}/MME_Benchmark_release_version/MME_Benchmark/")
+        return
+
+    # lmms-lab/MME ships parquet shards, but MMEDataset reads the release
+    # folder layout. Unpack the shards into the flat layout
+    # (<subtask>/<image> + <subtask>/<stem>.txt with "question\tanswer" lines).
+    shards = sorted(glob.glob(os.path.join(out_dir, "data", "test-*.parquet")))
+    tmp_dir = bench_dir + ".tmp"
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    n_questions, images = 0, set()
+    for shard in shards:
+        for row in pq.read_table(shard).to_pylist():
+            subtask_dir = os.path.join(tmp_dir, row["category"])
+            os.makedirs(subtask_dir, exist_ok=True)
+            img_name = os.path.basename(row["question_id"])
+            img_path = os.path.join(subtask_dir, img_name)
+            if img_path not in images:
+                with open(img_path, "wb") as f:
+                    f.write(row["image"]["bytes"])
+                images.add(img_path)
+            with open(os.path.join(subtask_dir, os.path.splitext(img_name)[0] + ".txt"), "a") as f:
+                f.write(f"{row['question']}\t{row['answer']}\n")
+            n_questions += 1
+    if n_questions == 0:
+        print(f"  No parquet shards found under {out_dir}/data; MME not set up")
+        return
+    os.makedirs(os.path.dirname(bench_dir), exist_ok=True)
+    os.rename(tmp_dir, bench_dir)
+    print(f"  Unpacked {n_questions} questions / {len(images)} images to {bench_dir}")
 
     print(f"MME setup complete: {out_dir}")
 
