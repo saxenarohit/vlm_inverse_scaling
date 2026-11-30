@@ -12,7 +12,7 @@ pip install qwen-vl-utils  # for Qwen3-VL
 
 Download benchmark datasets:
 ```bash
-python setup_data.py
+python setup_data.py --dataset all   # or one of: mmmu, scienceqa, mmt_bench, mme, ai2d, mathvista, blink, mmbench
 ```
 
 By default, `setup_data.py`, the inference scripts and the analysis scripts use the `data/`, `output/` and `analysis/` directories located one level above this repository (the parent of the checkout). Pass `--output_dir` / `--csv_dir` to override.
